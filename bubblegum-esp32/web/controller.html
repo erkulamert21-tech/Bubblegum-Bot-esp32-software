@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Bubblegum Controller</title>
+<style>
+  :root {
+    --bg: #14121a; --panel: #1f1c28; --line: #2f2b3b; --text: #ece9f3; --dim: #9a94aa;
+    --pink: #ff6fae; --green: #3ccf7a; --amber: #f2b33d; --red: #ff4d4d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         user-select: none; -webkit-user-select: none; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 18px;
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; color: var(--pink); letter-spacing: .5px; }
+  .pill { padding: 4px 10px; border-radius: 999px; background: var(--line); font-weight: 600; font-size: 12px; }
+  .ok { background: var(--green); color: #08120c; } .warn { background: var(--amber); color: #1a1204; }
+  .bad { background: var(--red); color: #fff; }
+  header input { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                 border-radius: 6px; padding: 6px 8px; width: 210px; }
+  header button, .btn { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                 border-radius: 8px; padding: 8px 12px; font-weight: 600; cursor: pointer; }
+  .btn.on { background: var(--pink); color: #1a0a12; border-color: var(--pink); }
+  .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: 1fr 1.1fr 1fr; gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 0 0 10px; }
+  .stick { position: relative; width: 220px; height: 220px; margin: 6px auto; border-radius: 50%;
+           background: radial-gradient(circle, #2a2636 0%, #1a1722 70%); border: 2px solid var(--line);
+           touch-action: none; cursor: grab; }
+  .knob { position: absolute; width: 70px; height: 70px; left: 75px; top: 75px; border-radius: 50%;
+          background: var(--pink); box-shadow: 0 4px 14px #0008; pointer-events: none; }
+  .vals { text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .estop { width: 100%; padding: 18px; font-size: 20px; font-weight: 800; border-radius: 12px;
+           background: var(--red); color: #fff; border: none; cursor: pointer; margin-bottom: 10px; }
+  .arm-btn { width: 100%; padding: 12px; font-size: 16px; margin-bottom: 10px; }
+  .bar { height: 10px; background: #2a2636; border-radius: 5px; position: relative; overflow: hidden; }
+  .bar > i { position: absolute; top: 0; bottom: 0; background: var(--pink); }
+  .row { display: grid; grid-template-columns: 90px 1fr 44px; align-items: center; gap: 8px; margin: 6px 0; }
+  .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+  table.keys { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--dim); }
+  table.keys td { padding: 3px 4px; border-bottom: 1px solid var(--line); }
+  kbd { background: #2a2636; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--text); font-size: 11px; }
+  .note { font-size: 12px; color: var(--dim); margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUBBLEGUM</h1>
+  <span id="conn" class="pill bad">Disconnected</span>
+  <span id="state" class="pill">—</span>
+  <span id="pad" class="pill">No gamepad</span>
+  <span class="spacer"></span>
+  <label for="url" style="color:var(--dim)">Robot</label>
+  <input id="url" spellcheck="false">
+  <button id="connectBtn">Connect</button>
+</header>
+
+<main>
+  <!-- LEFT: drive -->
+  <section>
+    <h2>Drive (left stick)</h2>
+    <div class="stick" id="stickL"><div class="knob"></div></div>
+    <div class="vals" id="valsL">X 0 · Y 0</div>
+    <div class="grid">
+      <button class="btn" data-hold="BTN_L_BUMPER">Slow (hold)</button>
+    </div>
+    <h2 style="margin-top:14px">Motors</h2>
+    <div class="row"><span>Left</span><div class="bar"><i id="barL"></i></div><span id="numL">0</span></div>
+    <div class="row"><span>Right</span><div class="bar"><i id="barR"></i></div><span id="numR">0</span></div>
+  </section>
+
+  <!-- MIDDLE: safety + arm buttons + telemetry -->
+  <section>
+    <button class="estop" id="estop">STOP (Esc)</button>
+    <button class="btn arm-btn" id="armBtn" data-tap="BTN_START">Arm / Disarm (Enter)</button>
+    <h2>Arm buttons</h2>
+    <div class="grid">
+      <button class="btn" data-hold="BTN_A">Grip close</button>
+      <button class="btn" data-hold="BTN_B">Grip open</button>
+      <button class="btn" data-tap="BTN_R_BUMPER">Home pose</button>
+      <button class="btn" data-hold="BTN_X">Wrist up</button>
+      <button class="btn" data-hold="BTN_Y">Wrist down</button>
+      <button class="btn" data-tap="BTN_SELECT" id="modeBtn">Stick mode</button>
+      <button class="btn" data-hold="BTN_L_STICK">Aux −</button>
+      <button class="btn" data-hold="BTN_R_STICK">Aux +</button>
+    </div>
+    <h2 style="margin-top:14px">Servo angles</h2>
+    <div id="servos"></div>
+  </section>
+
+  <!-- RIGHT: arm stick + keys -->
+  <section>
+    <h2 id="rightTitle">Arm (right stick): base / shoulder</h2>
+    <div class="stick" id="stickR"><div class="knob"></div></div>
+    <div class="vals" id="valsR">X 0 · Y 0</div>
+    <h2 style="margin-top:14px">Keyboard</h2>
+    <table class="keys">
+      <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>Drive</td></tr>
+      <tr><td><kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd></td><td>Right stick (arm)</td></tr>
+      <tr><td><kbd>Shift</kbd></td><td>Slow mode (hold)</td></tr>
+      <tr><td><kbd>Q</kbd></td><td>Toggle stick mode</td></tr>
+      <tr><td><kbd>Z</kbd> / <kbd>X</kbd></td><td>Gripper close / open</td></tr>
+      <tr><td><kbd>R</kbd> / <kbd>F</kbd></td><td>Wrist pitch up / down</td></tr>
+      <tr><td><kbd>C</kbd> / <kbd>V</kbd></td><td>Aux servo − / +</td></tr>
+      <tr><td><kbd>H</kbd></td><td>Arm to home pose</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>Arm / disarm</td></tr>
+      <tr><td><kbd>Esc</kbd> / <kbd>Space</kbd></td><td>Emergency stop</td></tr>
+    </table>
+    <p class="note">A USB or Bluetooth gamepad (Xbox / PlayStation style) also works: plug it in and press any button.
+      If you switch to another tab, the page stops sending and the robot stops itself.</p>
+  </section>
+</main>
+
+<script>
+// ---------------- Protocol: must match include/Protocol.h ----------------
+const MAGIC = 0xB6, VERSION = 1;
+const BTN = { BTN_A: 1<<0, BTN_B: 1<<1, BTN_X: 1<<2, BTN_Y: 1<<3, BTN_L_BUMPER: 1<<4,
+  BTN_R_BUMPER: 1<<5, BTN_START: 1<<6, BTN_SELECT: 1<<7, BTN_L_STICK: 1<<8, BTN_R_STICK: 1<<9, BTN_ESTOP: 1<<10 };
+const SERVO_NAMES = ["Base", "Shoulder", "Elbow", "Wrist pitch", "Wrist roll", "Gripper", "Aux"];
+const SEND_MS = 20;            // 50 packets per second
+
+function buildPacket(seq, lx, ly, rx, ry, buttons) {
+  const buf = new ArrayBuffer(15), v = new DataView(buf);
+  v.setUint8(0, MAGIC); v.setUint8(1, VERSION); v.setUint16(2, seq & 0xffff, true);
+  v.setInt16(4, lx, true); v.setInt16(6, ly, true); v.setInt16(8, rx, true); v.setInt16(10, ry, true);
+  v.setUint16(12, buttons, true);
+  let c = 0; for (let i = 0; i < 14; i++) c ^= v.getUint8(i);
+  v.setUint8(14, c);
+  return buf;
+}
+
+// ---------------- Connection ----------------
+const urlBox = document.getElementById("url");
+urlBox.value = localStorage.getItem("bubblegumUrl") ||
+  (location.protocol.startsWith("http") ? `ws://${location.hostname}:81` : "ws://192.168.4.1:81");
+let ws = null, wantConnected = true;
+function connect() {
+  localStorage.setItem("bubblegumUrl", urlBox.value);
+  if (ws) ws.close();
+  try { ws = new WebSocket(urlBox.value); } catch (e) { setConn(false); return; }
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => setConn(true);
+  ws.onclose = () => { setConn(false); setTimeout(() => { if (wantConnected && (!ws || ws.readyState > 1)) connect(); }, 1000); };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (e) => { if (typeof e.data === "string") { try { showTelemetry(JSON.parse(e.data)); } catch {} } };
+}
+function setConn(ok) {
+  const el = document.getElementById("conn");
+  el.textContent = ok ? "Connected" : "Disconnected";
+  el.className = "pill " + (ok ? "ok" : "bad");
+  if (!ok) document.getElementById("state").className = "pill", document.getElementById("state").textContent = "—";
+}
+document.getElementById("connectBtn").onclick = connect;
+
+// ---------------- Inputs ----------------
+// Every source writes into these; the send loop combines them.
+const screen = { lx: 0, ly: 0, rx: 0, ry: 0 };
+const held = new Set();          // keyboard / on-screen held buttons
+const taps = new Map();          // momentary buttons: name -> ms left to keep the bit set
+function tap(name, ms = 120) { taps.set(name, ms); }
+let estopUntil = 0;
+function estop() { estopUntil = performance.now() + 400; }
+
+// On-screen joysticks (mouse or touch). Up = positive Y, like a real stick.
+function makeStick(id, setter) {
+  const el = document.getElementById(id), knob = el.querySelector(".knob");
+  let active = null;
+  const move = (e) => {
+    const r = el.getBoundingClientRect(), R = r.width / 2;
+    let dx = e.clientX - r.left - R, dy = e.clientY - r.top - R;
+    const d = Math.hypot(dx, dy), max = R - 35;
+    if (d > max) { dx *= max / d; dy *= max / d; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    setter(Math.round(dx / max * 1000), Math.round(-dy / max * 1000));
+  };
+  el.addEventListener("pointerdown", (e) => { active = e.pointerId; el.setPointerCapture(active); move(e); });
+  el.addEventListener("pointermove", (e) => { if (e.pointerId === active) move(e); });
+  const end = (e) => { if (e.pointerId !== active) return; active = null; knob.style.transform = ""; setter(0, 0); };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+}
+makeStick("stickL", (x, y) => { screen.lx = x; screen.ly = y; });
+makeStick("stickR", (x, y) => { screen.rx = x; screen.ry = y; });
+
+// On-screen buttons
+document.querySelectorAll("[data-hold]").forEach((b) => {
+  const n = b.dataset.hold;
+  b.addEventListener("pointerdown", () => { held.add(n); b.classList.add("on"); });
+  const up = () => { held.delete(n); b.classList.remove("on"); };
+  b.addEventListener("pointerup", up); b.addEventListener("pointerleave", up); b.addEventListener("pointercancel", up);
+});
+document.querySelectorAll("[data-tap]").forEach((b) => b.addEventListener("click", () => tap(b.dataset.tap)));
+document.getElementById("estop").addEventListener("pointerdown", estop);
+
+// Keyboard
+const keys = new Set();
+const KEY_HOLD = { ShiftLeft: "BTN_L_BUMPER", ShiftRight: "BTN_L_BUMPER", KeyZ: "BTN_A", KeyX: "BTN_B",
+  KeyR: "BTN_X", KeyF: "BTN_Y", KeyC: "BTN_L_STICK", KeyV: "BTN_R_STICK" };
+const KEY_TAP = { Enter: "BTN_START", KeyQ: "BTN_SELECT", KeyH: "BTN_R_BUMPER" };
+addEventListener("keydown", (e) => {
+  if (e.target === urlBox) return;
+  if (e.code === "Escape" || e.code === "Space") { estop(); e.preventDefault(); return; }
+  if (e.repeat) return;
+  if (KEY_TAP[e.code]) { tap(KEY_TAP[e.code]); e.preventDefault(); }
+  keys.add(e.code);
+});
+addEventListener("keyup", (e) => keys.delete(e.code));
+addEventListener("blur", () => keys.clear());          // never leave a key "stuck"
+const k = (c) => keys.has(c) ? 1000 : 0;
+
+// Gamepad (standard mapping: Xbox / PlayStation)
+const PAD_BTNS = [ [0, "BTN_A"], [1, "BTN_B"], [2, "BTN_X"], [3, "BTN_Y"], [4, "BTN_L_BUMPER"],
+  [5, "BTN_R_BUMPER"], [8, "BTN_SELECT"], [9, "BTN_START"], [10, "BTN_L_STICK"], [11, "BTN_R_STICK"] ];
+function readPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const p = [...pads].find((g) => g && g.connected);
+  const el = document.getElementById("pad");
+  if (!p) { el.textContent = "No gamepad"; el.className = "pill"; return null; }
+  el.textContent = "Gamepad: " + p.id.split("(")[0].trim().slice(0, 24); el.className = "pill ok";
+  let b = 0; for (const [i, n] of PAD_BTNS) if (p.buttons[i] && p.buttons[i].pressed) b |= BTN[n];
+  const ax = (i, inv) => Math.round((p.axes[i] || 0) * 1000 * (inv ? -1 : 1));
+  return { lx: ax(0), ly: ax(1, true), rx: ax(2), ry: ax(3, true), buttons: b };
+}
+
+// Pick the strongest input on each axis, so any source can drive.
+const strongest = (...v) => v.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : a, 0);
+const clamp = (v) => Math.max(-1000, Math.min(1000, v));
+
+// ---------------- Send loop ----------------
+let seq = 0, last = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = now - last; last = now;
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (document.hidden) return;                       // tab hidden -> robot failsafes
+  const pad = readPad() || { lx: 0, ly: 0, rx: 0, ry: 0, buttons: 0 };
+  const lx = clamp(strongest(screen.lx, pad.lx, k("KeyD") - k("KeyA")));
+  const ly = clamp(strongest(screen.ly, pad.ly, k("KeyW") - k("KeyS")));
+  const rx = clamp(strongest(screen.rx, pad.rx, k("KeyL") - k("KeyJ")));
+  const ry = clamp(strongest(screen.ry, pad.ry, k("KeyI") - k("KeyK")));
+  let buttons = pad.buttons;
+  for (const n of held) buttons |= BTN[n];
+  for (const [code, n] of Object.entries(KEY_HOLD)) if (keys.has(code)) buttons |= BTN[n];
+  for (const [n, left] of taps) { buttons |= BTN[n]; left - dt <= 0 ? taps.delete(n) : taps.set(n, left - dt); }
+  if (now < estopUntil) buttons = BTN.BTN_ESTOP;    // e-stop overrides everything
+  ws.send(buildPacket(seq++, lx, ly, rx, ry, buttons));
+  document.getElementById("valsL").textContent = `X ${lx} · Y ${ly}`;
+  document.getElementById("valsR").textContent = `X ${rx} · Y ${ry}`;
+}, SEND_MS);
+
+// ---------------- Telemetry from the robot ----------------
+const servoBox = document.getElementById("servos");
+servoBox.innerHTML = SERVO_NAMES.map((n, i) =>
+  `<div class="row"><span>${n}</span><div class="bar"><i id="sv${i}"></i></div><span id="svn${i}">–</span></div>`).join("");
+function driveBar(id, v) {
+  const el = document.getElementById(id), pct = Math.abs(v) * 50;
+  el.style.left = v >= 0 ? "50%" : (50 - pct) + "%"; el.style.width = pct + "%";
+}
+function showTelemetry(t) {
+  const st = document.getElementById("state");
+  if (t.fs) { st.textContent = "No signal"; st.className = "pill bad"; }
+  else if (t.armed) { st.textContent = "ARMED"; st.className = "pill ok"; }
+  else { st.textContent = "Disarmed"; st.className = "pill warn"; }
+  document.getElementById("rightTitle").textContent =
+    "Arm (right stick): " + (t.mode ? "wrist roll / elbow" : "base / shoulder");
+  driveBar("barL", t.L); driveBar("barR", t.R);
+  document.getElementById("numL").textContent = Math.round(t.L * 100);
+  document.getElementById("numR").textContent = Math.round(t.R * 100);
+  (t.arm || []).forEach((a, i) => {
+    const bar = document.getElementById("sv" + i); if (!bar) return;
+    bar.style.left = "0"; bar.style.width = (a / 180 * 100) + "%";
+    document.getElementById("svn" + i).textContent = a + "°";
+  });
+}
+
+connect();
+</script>
+</body>
+</html>
